@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+  <meta name="theme-color" content="#F6F5F1" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="卡片日記" />
+  <title>卡片日記 · Card Diary</title>
+
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+  <link rel="apple-touch-icon" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="512x512" href="/icons/icon-512.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="/css/styles.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- ==================== HOME VIEW: MONTHLY CARDS ==================== -->
+    <section id="view-home" class="view active">
+      <header class="top-bar">
+        <div class="year-switcher">
+          <button id="btn-prev-year" class="icon-btn" aria-label="上一年">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <span id="current-year-label" class="year-label">2026</span>
+          <button id="btn-next-year" class="icon-btn" aria-label="下一年">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+
+        <div class="top-actions">
+          <button id="btn-open-search" class="icon-btn" aria-label="搜尋日記" title="搜尋日記">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </button>
+          <button id="btn-open-settings" class="account-pill" aria-label="帳號與設定">
+            <span id="account-status-dot" class="status-dot demo"></span>
+            <span id="account-status-text">試用模式</span>
+          </button>
+        </div>
+      </header>
+
+      <div id="demo-banner" class="demo-banner hidden">
+        <span>目前為本機試用模式 · 登入 Google 後同步至你的 Drive <code>Diary</code> 資料夾</span>
+        <button id="btn-banner-login" class="btn-inline">登入 Google</button>
+      </div>
+
+      <main class="cards-container">
+        <div id="month-cards-grid" class="month-cards-grid"></div>
+      </main>
+
+      <button id="btn-fab-home" class="fab" aria-label="寫今天的日記" title="寫今天的日記">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+    </section>
+
+    <!-- ==================== MONTH VIEW: ENTRIES LIST ==================== -->
+    <section id="view-month" class="view">
+      <div id="month-hero" class="month-hero">
+        <div class="month-hero-overlay"></div>
+        <div class="month-hero-nav">
+          <button id="btn-month-back" class="icon-btn light" aria-label="返回月份列表">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <button id="btn-customize-month" class="pill-btn light">
+            自訂卡片
+          </button>
+        </div>
+        <div class="month-hero-content">
+          <div class="month-hero-en" id="month-hero-en">DECEMBER 2026</div>
+          <h1 class="month-hero-title" id="month-hero-title">十二月</h1>
+          <p class="month-hero-subtitle" id="month-hero-subtitle">歲末回望，溫柔收尾</p>
+        </div>
+      </div>
+
+      <main class="entries-container">
+        <div id="entries-loading" class="loading-state hidden">載入日記中…</div>
+        <div id="entries-list" class="entries-list"></div>
+        <div id="entries-empty" class="empty-state hidden">
+          <div class="empty-icon">📔</div>
+          <p class="empty-title">這個月還沒有日記</p>
+          <p class="empty-desc">記下今天的一件小事、一張照片或一份心情吧</p>
+          <button id="btn-empty-new" class="btn-primary">寫下第一篇日記</button>
+        </div>
+      </main>
+
+      <button id="btn-fab-month" class="fab" aria-label="新增日記" title="新增日記">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+    </section>
+
+    <!-- ==================== EDITOR VIEW ==================== -->
+    <section id="view-editor" class="view">
+      <header class="editor-bar">
+        <button id="btn-editor-back" class="icon-btn" aria-label="返回">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+
+        <label class="date-pill-wrap" title="點擊更改日期">
+          <span id="editor-date-display">2026 年 12 月 7 日 週一</span>
+          <input id="editor-date-input" type="date" class="hidden-date-input" />
+        </label>
+
+        <div class="editor-bar-actions">
+          <button id="btn-editor-delete" class="icon-btn danger hidden" aria-label="刪除日記" title="刪除日記">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+          </button>
+          <button id="btn-editor-save" class="btn-save">儲存</button>
+        </div>
+      </header>
+
+      <main class="editor-body">
+        <!-- Mood / Weather / Location strip -->
+        <div class="meta-strip">
+          <button id="btn-pick-mood" class="meta-chip" type="button">
+            <span id="editor-mood-icon">😊</span>
+            <span id="editor-mood-label">開心</span>
+          </button>
+          <button id="btn-pick-weather" class="meta-chip" type="button">
+            <span id="editor-weather-icon">☀️</span>
+            <span id="editor-weather-label">晴天</span>
+          </button>
+          <div class="location-chip">
+            <input id="editor-location" type="text" placeholder="地點" maxlength="40" />
+            <button id="btn-geolocate" class="mini-icon-btn" type="button" title="抓取目前位置" aria-label="抓取目前位置">📍</button>
+          </div>
+        </div>
+
+        <!-- Date suggestion banner when photo EXIF/Google Photos date differs -->
+        <div id="photo-date-hint" class="photo-date-hint hidden">
+          <span id="photo-date-hint-text"></span>
+          <button id="btn-apply-photo-date" type="button" class="btn-inline">套用日期</button>
+          <button id="btn-dismiss-photo-date" type="button" class="mini-close" aria-label="關閉">×</button>
+        </div>
+
+        <!-- Photos area -->
+        <div class="editor-photos-section">
+          <div id="editor-photos-grid" class="editor-photos-grid"></div>
+          <div class="photo-actions-row">
+            <button id="btn-add-google-photo" type="button" class="photo-action-btn google">
+              <span>🌈</span> 從 Google 相簿挑選
+            </button>
+            <label class="photo-action-btn local">
+              <span>📷</span> 從手機相簿上傳
+              <input id="input-local-photo" type="file" accept="image/*" multiple hidden />
+            </label>
+          </div>
+        </div>
+
+        <!-- Title & Content -->
+        <input id="editor-title" type="text" class="editor-title-input" placeholder="給今天一個標題…" maxlength="80" />
+        <textarea id="editor-content" class="editor-content-input" placeholder="今天發生了什麼事？寫下此刻的想法吧…" rows="10"></textarea>
+
+        <!-- Tags -->
+        <div class="tags-section">
+          <div id="editor-tags-list" class="tags-list"></div>
+          <div class="tag-input-row">
+            <input id="editor-tag-input" type="text" placeholder="新增標籤（按 Enter）" maxlength="20" />
+            <button id="btn-add-tag" type="button" class="btn-secondary small">加入</button>
+          </div>
+        </div>
+      </main>
+    </section>
+
+    <!-- ==================== MODALS & SHEETS ==================== -->
+
+    <!-- Mood / Weather Picker Sheet -->
+    <div id="modal-picker" class="modal-backdrop hidden">
+      <div class="sheet">
+        <div class="sheet-header">
+          <h3 id="modal-picker-title">選擇心情</h3>
+          <button class="sheet-close" data-close="modal-picker" aria-label="關閉">×</button>
+        </div>
+        <div id="modal-picker-grid" class="picker-grid"></div>
+      </div>
+    </div>
+
+    <!-- Customize Month Card Sheet -->
+    <div id="modal-month-custom" class="modal-backdrop hidden">
+      <div class="sheet">
+        <div class="sheet-header">
+          <h3>自訂月份卡片</h3>
+          <button class="sheet-close" data-close="modal-month-custom" aria-label="關閉">×</button>
+        </div>
+        <div class="sheet-body">
+          <label class="field-label">卡片副標題 / 一句話</label>
+          <input id="custom-month-subtitle" type="text" class="text-input" maxlength="40" placeholder="寫一句代表這個月的話" />
+
+          <label class="field-label">封面顏色</label>
+          <div id="custom-color-grid" class="color-grid"></div>
+
+          <label class="field-label">封面照片（選填）</label>
+          <div class="photo-actions-row">
+            <button id="btn-cover-google-photo" type="button" class="photo-action-btn google">🌈 從 Google 相簿選封面</button>
+            <label class="photo-action-btn local">
+              📷 從手機選封面
+              <input id="input-cover-local" type="file" accept="image/*" hidden />
+            </label>
+          </div>
+          <button id="btn-cover-clear" type="button" class="btn-text danger hidden">移除封面照片（改回純色）</button>
+
+          <button id="btn-save-month-custom" type="button" class="btn-primary full-width">儲存卡片設定</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Search Modal -->
+    <div id="modal-search" class="modal-backdrop hidden">
+      <div class="sheet tall">
+        <div class="sheet-header">
+          <h3>搜尋日記</h3>
+          <button class="sheet-close" data-close="modal-search" aria-label="關閉">×</button>
+        </div>
+        <div class="sheet-body">
+          <input id="search-input" type="search" class="text-input" placeholder="輸入關鍵字、地點或標籤…" />
+          <div id="search-mood-filters" class="mood-filter-row"></div>
+          <div id="search-status" class="muted-text"></div>
+          <div id="search-results" class="entries-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Settings & Account Modal -->
+    <div id="modal-settings" class="modal-backdrop hidden">
+      <div class="sheet">
+        <div class="sheet-header">
+          <h3>帳號與雲端設定</h3>
+          <button class="sheet-close" data-close="modal-settings" aria-label="關閉">×</button>
+        </div>
+        <div class="sheet-body">
+          <div id="settings-account-card" class="account-card"></div>
+
+          <div class="settings-actions">
+            <button id="btn-google-signin" type="button" class="btn-primary full-width">使用 Google 帳號登入</button>
+            <button id="btn-google-signout" type="button" class="btn-secondary full-width hidden">登出 Google 帳號</button>
+          </div>
+
+          <div class="settings-divider"></div>
+
+          <details id="client-id-details" class="advanced-box">
+            <summary>進階設定：手動填入 Google Client ID</summary>
+            <p class="muted-text small">
+              若已在 Vercel 設定 <code>GOOGLE_CLIENT_ID</code> 環境變數則不需填寫；在本機測試時可直接貼上 Client ID。
+            </p>
+            <input id="input-client-id" type="text" class="text-input" placeholder="123456789-xxxx.apps.googleusercontent.com" />
+            <button id="btn-save-client-id" type="button" class="btn-secondary small">儲存 Client ID</button>
+          </details>
+
+          <div class="tip-box">
+            <strong>💡 加到 iPhone 主畫面：</strong>
+            在 Safari 點擊下方「分享」圖示 → 選擇「加入主畫面」，就能像原生 App 一樣全螢幕使用。
+            家人只要用同一個網址並登入各自的 Google 帳號，日記就會各自存放在自己的 Google 雲端硬碟 <code>Diary</code> 資料夾裡。
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Google Photos Picker Session Modal -->
+    <div id="modal-gphotos" class="modal-backdrop hidden">
+      <div class="sheet">
+        <div class="sheet-header">
+          <h3>從 Google 相簿挑選照片</h3>
+          <button id="btn-gphotos-cancel" class="sheet-close" aria-label="關閉">×</button>
+        </div>
+        <div class="sheet-body center">
+          <p id="gphotos-status-text" class="gphotos-status">正在連線到 Google 相簿…</p>
+          <a id="gphotos-open-link" href="#" target="_blank" rel="noopener" class="btn-primary full-width hidden">
+            前往 Google 相簿挑選照片
+          </a>
+          <p id="gphotos-subhint" class="muted-text small hidden">
+            在 Google 相簿選完並按「完成」後，回到此頁面就會自動匯入並存至你的 Drive <code>Diary/photos</code>。
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Photo Lightbox -->
+    <div id="modal-lightbox" class="lightbox hidden">
+      <button id="btn-lightbox-close" class="lightbox-close" aria-label="關閉">×</button>
+      <img id="lightbox-img" src="" alt="日記照片" />
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden"></div>
+  </div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

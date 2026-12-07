@@ -1,0 +1,24 @@
+{
+  "name": "Card Diary · 卡片日記",
+  "short_name": "卡片日記",
+  "description": "極簡卡片風格日記，資料存在你的 Google 雲端硬碟，支援從 Google 相簿挑選照片。",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F6F5F1",
+  "theme_color": "#F6F5F1",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
