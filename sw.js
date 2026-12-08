@@ -1,4 +1,4 @@
-const CACHE_NAME = 'card-diary-v12';
+const CACHE_NAME = 'card-diary-v13';
 const APP_SHELL = [
   '/',
   '/index.html',

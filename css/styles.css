@@ -31,6 +31,7 @@ html, body {
   color: var(--ink);
   font-family: var(--font-sans);
   min-height: 100%;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -134,6 +135,8 @@ button, input, textarea {
   color: var(--ink);
   font-size: 13px;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 }
 
@@ -141,6 +144,7 @@ button, input, textarea {
   width: 8px;
   height: 8px;
   border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .status-dot.online {
@@ -149,6 +153,45 @@ button, input, textarea {
 
 .status-dot.demo {
   background: #D99B52;
+}
+
+@media (max-width: 480px) {
+  .top-bar {
+    padding: calc(12px + var(--safe-top)) 12px 10px;
+    gap: 4px;
+  }
+
+  .year-switcher {
+    gap: 0;
+  }
+
+  .year-label {
+    font-size: 20px;
+    min-width: 52px;
+  }
+
+  .top-bar .icon-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .top-actions {
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .account-pill {
+    height: 32px;
+    padding: 0 9px;
+    gap: 5px;
+    font-size: 12px;
+    max-width: 96px;
+  }
+
+  #account-status-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 .demo-banner {

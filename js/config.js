@@ -19,7 +19,7 @@ export const MONTHS = [
   { num: 9, en: 'SEP', fullEn: 'September', zh: '九月', defaultColor: '#8B7D6B', subtitle: '初秋微涼，節奏放慢' },
   { num: 10, en: 'OCT', fullEn: 'October', zh: '十月', defaultColor: '#A67253', subtitle: '秋高氣爽，靜好日常' },
   { num: 11, en: 'NOV', fullEn: 'November', zh: '十一月', defaultColor: '#6E6A7C', subtitle: '深秋落葉與暖茶' },
-  { num: 12, en: 'DEC', fullEn: 'December', zh: '十二月', defaultColor: '#485460', subtitle: '歲末回望，溫柔收尾' }
+  { num: 12, en: 'DEC', fullEn: 'December', zh: '十二月', defaultColor: '#485460', subtitle: '熊寶の月' }
 ];
 
 export const CARD_PALETTE = [
