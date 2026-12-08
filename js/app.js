@@ -1083,29 +1083,6 @@ function bindEvents() {
     $('photo-date-hint').classList.add('hidden');
   });
 
-  const addTag = () => {
-    const input = $('editor-tag-input');
-    const val = input.value.trim().replace(/^#/, '');
-    if (!val) return;
-    const savedTags = getSavedTags();
-    if (!savedTags.includes(val)) {
-      savedTags.push(val);
-      getStore().saveMeta(state.meta).catch(() => {});
-    }
-    if (!state.editingEntry.tags.includes(val)) {
-      state.editingEntry.tags.push(val);
-    }
-    renderEditorTags();
-    input.value = '';
-  };
-  $('btn-add-tag').addEventListener('click', addTag);
-  $('editor-tag-input').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      addTag();
-    }
-  });
-
   // Manage Saved Tags modal
   $('btn-manage-tags').addEventListener('click', () => {
     $('manage-tag-input').value = '';
