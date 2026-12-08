@@ -37,6 +37,9 @@
         </div>
 
         <div class="top-actions">
+          <button id="btn-open-gallery" class="icon-btn" aria-label="照片回憶牆" title="照片回憶牆">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3" ry="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          </button>
           <button id="btn-open-search" class="icon-btn" aria-label="搜尋日記" title="搜尋日記">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
           </button>
@@ -108,6 +111,30 @@
       <button id="btn-fab-month" class="fab" aria-label="新增日記" title="新增日記">
         <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
       </button>
+    </section>
+
+    <!-- ==================== PHOTO GALLERY WALL VIEW ==================== -->
+    <section id="view-gallery" class="view">
+      <header class="editor-bar">
+        <button id="btn-gallery-back" class="icon-btn" aria-label="返回首頁">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <span class="reader-bar-date">照片回憶牆</span>
+        <div class="gallery-scope-toggle">
+          <button id="btn-gallery-year" type="button" class="scope-btn active">今年</button>
+          <button id="btn-gallery-all" type="button" class="scope-btn">全部</button>
+        </div>
+      </header>
+
+      <main class="gallery-container">
+        <div id="gallery-loading" class="loading-state hidden">載入照片回憶中…</div>
+        <div id="gallery-groups" class="gallery-groups"></div>
+        <div id="gallery-empty" class="empty-state hidden">
+          <div class="empty-icon">🖼️</div>
+          <p class="empty-title">這個範圍還沒有照片</p>
+          <p class="empty-desc">在日記裡加入照片後，就會自動收集到這面回憶牆</p>
+        </div>
+      </main>
     </section>
 
     <!-- ==================== READER VIEW (POSTCARD MODE) ==================== -->

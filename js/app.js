@@ -42,6 +42,8 @@ const state = {
   meta: { months: {}, counts: {} },
   monthEntriesCache: new Map(), // YYYY-MM -> entries[]
   readingEntry: null,           // entry currently shown in Reader View
+  readerReturnView: 'view-month',
+  galleryScope: 'year',         // 'year' | 'all'
   editingEntry: null,           // draft object in editor
   editingOriginalYm: null,
   editingInitialSnapshot: '',
@@ -531,9 +533,95 @@ function renderEntriesList(container, entries) {
   }
 }
 
+// ==================== PHOTO GALLERY WALL VIEW ====================
+async function openGalleryView(scope = state.galleryScope) {
+  state.galleryScope = scope;
+  $('btn-gallery-year').textContent = `${state.year} 年`;
+  $('btn-gallery-year').classList.toggle('active', scope === 'year');
+  $('btn-gallery-all').classList.toggle('active', scope === 'all');
+
+  showView('view-gallery');
+  const groupsEl = $('gallery-groups');
+  const emptyEl = $('gallery-empty');
+  const loadingEl = $('gallery-loading');
+  groupsEl.innerHTML = '';
+  emptyEl.classList.add('hidden');
+  loadingEl.classList.remove('hidden');
+
+  try {
+    const store = getStore();
+    let keys = await store.listAllMonthKeys();
+    if (scope === 'year') {
+      const prefix = `${state.year}-`;
+      keys = keys.filter((k) => k.startsWith(prefix));
+    }
+    keys.sort((a, b) => b.localeCompare(a));
+
+    const monthEntriesList = await Promise.all(keys.map((k) => loadEntriesForMonth(k)));
+    loadingEl.classList.add('hidden');
+
+    let totalPhotos = 0;
+    keys.forEach((ym, idx) => {
+      const entries = monthEntriesList[idx] || [];
+      const tiles = [];
+      for (const entry of entries) {
+        const photos = Array.isArray(entry.photos) ? entry.photos : [];
+        for (const p of photos) {
+          if (p && p.fileId) {
+            tiles.push({ photo: p, entry });
+          }
+        }
+      }
+      if (tiles.length === 0) return;
+      totalPhotos += tiles.length;
+
+      const [yStr, mStr] = ym.split('-');
+      const group = document.createElement('section');
+      group.innerHTML = `
+        <h2 class="gallery-group-title">
+          <span>${yStr} 年 ${Number(mStr)} 月</span>
+          <span class="gallery-group-count">${tiles.length} 張</span>
+        </h2>
+        <div class="gallery-grid"></div>
+      `;
+      const grid = group.querySelector('.gallery-grid');
+
+      for (const { photo, entry } of tiles) {
+        const { day } = parseDateParts(entry.date);
+        const tile = document.createElement('div');
+        tile.className = 'gallery-tile';
+        const img = document.createElement('img');
+        img.alt = entry.title || '日記照片';
+        img.loading = 'lazy';
+        const badge = document.createElement('span');
+        badge.className = 'gallery-tile-date';
+        badge.textContent = `${day}日`;
+        tile.appendChild(img);
+        tile.appendChild(badge);
+        tile.addEventListener('click', () => openReader(entry, 'view-gallery'));
+        grid.appendChild(tile);
+
+        store.getPhotoUrl(photo.fileId).then((url) => {
+          if (url) img.src = url;
+        }).catch(() => {});
+      }
+
+      groupsEl.appendChild(group);
+    });
+
+    if (totalPhotos === 0) {
+      emptyEl.classList.remove('hidden');
+    }
+  } catch (err) {
+    loadingEl.classList.add('hidden');
+    showToast(err.message || '載入照片回憶牆失敗', 3500);
+  }
+}
+
 // ==================== READER VIEW (POSTCARD MODE) ====================
-function openReader(entry) {
+function openReader(entry, returnView = 'view-month') {
   state.readingEntry = entry;
+  state.readerReturnView = returnView;
   state.activeYearMonth = getYearMonthKey(entry.date);
 
   const parts = parseDateParts(entry.date);
@@ -1303,6 +1391,7 @@ function bindEvents() {
     renderMonthCards();
   });
   $('btn-fab-home').addEventListener('click', () => openNewEntry());
+  $('btn-open-gallery').addEventListener('click', () => openGalleryView('year'));
   $('btn-open-search').addEventListener('click', openSearchModal);
   $('btn-open-settings').addEventListener('click', () => {
     renderSettingsModal();
@@ -1343,9 +1432,19 @@ function bindEvents() {
   });
   $('btn-empty-new').addEventListener('click', () => $('btn-fab-month').click());
 
+  // Gallery view
+  $('btn-gallery-back').addEventListener('click', () => {
+    showView('view-home');
+    renderMonthCards();
+  });
+  $('btn-gallery-year').addEventListener('click', () => openGalleryView('year'));
+  $('btn-gallery-all').addEventListener('click', () => openGalleryView('all'));
+
   // Reader view
   $('btn-reader-back').addEventListener('click', () => {
-    if (state.activeYearMonth) {
+    if (state.readerReturnView === 'view-gallery') {
+      openGalleryView(state.galleryScope);
+    } else if (state.activeYearMonth) {
       openMonthView(state.activeYearMonth);
     } else {
       showView('view-home');

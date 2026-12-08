@@ -632,6 +632,94 @@ button, input, textarea {
   transform: scale(0.93);
 }
 
+/* ==================== PHOTO GALLERY WALL VIEW ==================== */
+.gallery-scope-toggle {
+  display: inline-flex;
+  background: var(--surface-soft);
+  border-radius: 999px;
+  padding: 3px;
+  gap: 2px;
+}
+
+.scope-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.scope-btn.active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+.gallery-container {
+  padding: 16px 14px 40px;
+}
+
+.gallery-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.gallery-group-title {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+  margin: 0 0 10px 2px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.gallery-group-count {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-light);
+}
+
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.gallery-tile {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface-soft);
+  cursor: pointer;
+}
+
+.gallery-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.gallery-tile-date {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(18, 20, 24, 0.56);
+  color: #FFFFFF;
+  font-size: 10.5px;
+  backdrop-filter: blur(4px);
+}
+
 /* ==================== READER VIEW (POSTCARD MODE) ==================== */
 .reader-bar-date {
   font-size: 14px;
