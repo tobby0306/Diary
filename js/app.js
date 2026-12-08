@@ -48,7 +48,8 @@ const state = {
   suggestedPhotoDate: null,
   customMonthDraft: null,
   activePickerPoll: null,
-  searchMoodFilter: ''
+  searchMoodFilter: '',
+  searchTagFilter: ''
 };
 
 function getStore() {
@@ -1066,8 +1067,49 @@ async function saveMonthCustomizer() {
 }
 
 // ==================== SEARCH ====================
+function renderSearchTagFilters() {
+  const tagRow = $('search-tag-filters');
+  tagRow.innerHTML = '';
+
+  const tagSet = new Set(getSavedTags());
+  for (const list of state.monthEntriesCache.values()) {
+    for (const entry of list) {
+      for (const t of entry.tags || []) {
+        if (t) tagSet.add(t);
+      }
+    }
+  }
+  const allTags = Array.from(tagSet);
+  if (allTags.length === 0) return;
+
+  const allTagBtn = document.createElement('button');
+  allTagBtn.type = 'button';
+  allTagBtn.className = `mood-filter-chip${state.searchTagFilter === '' ? ' active' : ''}`;
+  allTagBtn.textContent = '全部標籤';
+  allTagBtn.addEventListener('click', () => {
+    state.searchTagFilter = '';
+    renderSearchTagFilters();
+    runSearch();
+  });
+  tagRow.appendChild(allTagBtn);
+
+  for (const tag of allTags) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = `mood-filter-chip${state.searchTagFilter === tag ? ' active' : ''}`;
+    chip.textContent = `#${tag}`;
+    chip.addEventListener('click', () => {
+      state.searchTagFilter = state.searchTagFilter === tag ? '' : tag;
+      renderSearchTagFilters();
+      runSearch();
+    });
+    tagRow.appendChild(chip);
+  }
+}
+
 async function openSearchModal() {
   state.searchMoodFilter = '';
+  state.searchTagFilter = '';
   $('search-input').value = '';
   $('search-results').innerHTML = '';
   $('search-status').textContent = '載入歷史日記索引中…';
@@ -1077,7 +1119,7 @@ async function openSearchModal() {
   const allBtn = document.createElement('button');
   allBtn.type = 'button';
   allBtn.className = 'mood-filter-chip active';
-  allBtn.textContent = '全部';
+  allBtn.textContent = '全部心情';
   allBtn.addEventListener('click', () => {
     state.searchMoodFilter = '';
     updateSearchMoodChips(allBtn);
@@ -1098,12 +1140,14 @@ async function openSearchModal() {
     moodRow.appendChild(chip);
   }
 
+  renderSearchTagFilters();
   openModal('modal-search');
 
   try {
     const store = getStore();
     const keys = await store.listAllMonthKeys();
     await Promise.all(keys.map((k) => loadEntriesForMonth(k)));
+    renderSearchTagFilters();
     runSearch();
   } catch (err) {
     $('search-status').textContent = err.message || '載入搜尋資料失敗';
@@ -1118,6 +1162,7 @@ function updateSearchMoodChips(activeBtn) {
 function runSearch() {
   const q = $('search-input').value.trim().toLowerCase();
   const moodFilter = state.searchMoodFilter;
+  const tagFilter = state.searchTagFilter;
   const all = [];
 
   for (const list of state.monthEntriesCache.values()) {
@@ -1127,6 +1172,7 @@ function runSearch() {
   const matched = all
     .filter((entry) => {
       if (moodFilter && entry.mood !== moodFilter) return false;
+      if (tagFilter && !(entry.tags || []).includes(tagFilter)) return false;
       if (!q) return true;
       const hay = [
         entry.title || '',
