@@ -961,9 +961,17 @@ async function deleteCurrentEntry() {
 function stopPickerPolling() {
   if (state.activePickerPoll) {
     clearTimeout(state.activePickerPoll.timer);
+    if (state.activePickerPoll.onVisibility) {
+      document.removeEventListener('visibilitychange', state.activePickerPoll.onVisibility);
+    }
     state.activePickerPoll.cancelled = true;
     state.activePickerPoll = null;
   }
+}
+
+function isIosDevice() {
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 }
 
 async function startGooglePhotosFlow({ onPickedItems }) {
@@ -977,14 +985,17 @@ async function startGooglePhotosFlow({ onPickedItems }) {
   stopPickerPolling();
   const statusEl = $('gphotos-status-text');
   const openLink = $('gphotos-open-link');
+  const extraActions = $('gphotos-extra-actions');
   const subHint = $('gphotos-subhint');
   statusEl.textContent = '正在連線到 Google 相簿…';
   openLink.classList.add('hidden');
+  extraActions.classList.add('hidden');
   subHint.classList.add('hidden');
   openModal('modal-gphotos');
 
   let sessionId = null;
-  const pollState = { cancelled: false, timer: null };
+  let checking = false;
+  const pollState = { cancelled: false, timer: null, onVisibility: null, pickerUrl: '', checkNow: null };
   state.activePickerPoll = pollState;
 
   try {
@@ -992,12 +1003,15 @@ async function startGooglePhotosFlow({ onPickedItems }) {
     if (pollState.cancelled) return;
 
     sessionId = session.id;
-    const pickerUrl = session.pickerUri.endsWith('/autoclose')
+    // On iOS/PWA, avoid appending /autoclose which can cause blank/broken redirect inside SFSafariViewController
+    const pickerUrl = isIosDevice()
       ? session.pickerUri
-      : `${session.pickerUri}/autoclose`;
+      : (session.pickerUri.endsWith('/autoclose') ? session.pickerUri : `${session.pickerUri}/autoclose`);
 
+    pollState.pickerUrl = pickerUrl;
     openLink.href = pickerUrl;
     openLink.classList.remove('hidden');
+    extraActions.classList.remove('hidden');
     subHint.classList.remove('hidden');
     statusEl.textContent = '點擊下方按鈕開啟 Google 相簿，選完後回到這裡即可：';
 
@@ -1006,14 +1020,16 @@ async function startGooglePhotosFlow({ onPickedItems }) {
       parseFloat((session.pollingConfig && session.pollingConfig.pollInterval) || '3') * 1000
     );
 
-    const poll = async () => {
-      if (pollState.cancelled) return;
+    const checkSession = async (manual = false) => {
+      if (pollState.cancelled || checking) return;
+      checking = true;
       try {
         const current = await getPickerSession(sessionId);
         if (pollState.cancelled) return;
 
         if (current.mediaItemsSet) {
           openLink.classList.add('hidden');
+          extraActions.classList.add('hidden');
           subHint.classList.add('hidden');
           statusEl.textContent = '已選取照片，正在匯入並存至 Google Drive…';
 
@@ -1026,19 +1042,32 @@ async function startGooglePhotosFlow({ onPickedItems }) {
           stopPickerPolling();
           closeModal('modal-gphotos');
           return;
+        } else if (manual) {
+          showToast('尚未偵測到已完成選取，請確認在 Google 相簿有按下「完成」');
         }
       } catch (err) {
         if (!pollState.cancelled) {
           statusEl.textContent = err.message || '查詢相簿狀態時發生錯誤';
         }
+      } finally {
+        checking = false;
       }
 
       if (!pollState.cancelled) {
-        pollState.timer = setTimeout(poll, pollIntervalMs);
+        clearTimeout(pollState.timer);
+        pollState.timer = setTimeout(() => checkSession(false), pollIntervalMs);
       }
     };
 
-    pollState.timer = setTimeout(poll, pollIntervalMs);
+    pollState.checkNow = () => checkSession(true);
+    pollState.onVisibility = () => {
+      if (document.visibilityState === 'visible' && !pollState.cancelled) {
+        checkSession(false);
+      }
+    };
+    document.addEventListener('visibilitychange', pollState.onVisibility);
+
+    pollState.timer = setTimeout(() => checkSession(false), pollIntervalMs);
   } catch (err) {
     statusEl.textContent = err.message || '無法開啟 Google 相簿挑選器';
   }
@@ -1755,10 +1784,25 @@ function bindEvents() {
     showToast('已儲存 Google Client ID');
   });
 
-  // Google Photos modal cancel
+  // Google Photos modal buttons
   $('btn-gphotos-cancel').addEventListener('click', () => {
     stopPickerPolling();
     closeModal('modal-gphotos');
+  });
+  $('btn-gphotos-check').addEventListener('click', () => {
+    if (state.activePickerPoll && state.activePickerPoll.checkNow) {
+      state.activePickerPoll.checkNow();
+    }
+  });
+  $('btn-gphotos-copy').addEventListener('click', async () => {
+    const url = state.activePickerPoll && state.activePickerPoll.pickerUrl;
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('已複製挑圖連結！請貼到 Safari 開啟並選圖，選完再回來');
+    } catch {
+      window.prompt('請長按複製以下連結並貼到 Safari 開啟：', url);
+    }
   });
 
   // Generic modal close
