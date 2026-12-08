@@ -44,6 +44,7 @@ const state = {
   readingEntry: null,           // entry currently shown in Reader View
   readerReturnView: 'view-month',
   galleryScope: 'year',         // 'year' | 'all'
+  statsScope: 'year',           // 'year' | 'all'
   editingEntry: null,           // draft object in editor
   editingOriginalYm: null,
   editingInitialSnapshot: '',
@@ -1230,6 +1231,149 @@ async function saveMonthCustomizer() {
   }
 }
 
+// ==================== STATS MODAL ====================
+async function openStatsModal(scope = state.statsScope) {
+  state.statsScope = scope;
+  $('btn-stats-year').textContent = `${state.year} 年`;
+  $('btn-stats-year').classList.toggle('active', scope === 'year');
+  $('btn-stats-all').classList.toggle('active', scope === 'all');
+
+  const contentEl = $('stats-content');
+  const loadingEl = $('stats-loading');
+  contentEl.innerHTML = '';
+  loadingEl.classList.remove('hidden');
+  openModal('modal-stats');
+
+  try {
+    const store = getStore();
+    let keys = await store.listAllMonthKeys();
+    if (scope === 'year') {
+      const prefix = `${state.year}-`;
+      keys = keys.filter((k) => k.startsWith(prefix));
+    }
+
+    const monthArrays = await Promise.all(keys.map((k) => loadEntriesForMonth(k)));
+    loadingEl.classList.add('hidden');
+
+    const entries = monthArrays.flat();
+    if (entries.length === 0) {
+      contentEl.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-icon">📊</div>
+          <p class="empty-title">這個範圍還沒有日記</p>
+          <p class="empty-desc">寫下幾篇日記後，這裡就會呈現你的心情與標籤統計</p>
+        </div>
+      `;
+      return;
+    }
+
+    let totalPhotos = 0;
+    let totalChars = 0;
+    const moodCounts = new Map();
+    const tagCounts = new Map();
+    const monthlyCounts = Array(12).fill(0);
+
+    for (const e of entries) {
+      totalPhotos += Array.isArray(e.photos) ? e.photos.length : 0;
+      totalChars += ((e.title || '') + (e.content || '')).replace(/\s+/g, '').length;
+
+      const moodId = e.mood || 'happy';
+      moodCounts.set(moodId, (moodCounts.get(moodId) || 0) + 1);
+
+      for (const t of e.tags || []) {
+        if (t) tagCounts.set(t, (tagCounts.get(t) || 0) + 1);
+      }
+
+      if (scope === 'year' && typeof e.date === 'string') {
+        const mIdx = Number(e.date.slice(5, 7)) - 1;
+        if (mIdx >= 0 && mIdx < 12) monthlyCounts[mIdx] += 1;
+      }
+    }
+
+    const sortedMoods = Array.from(moodCounts.entries()).sort((a, b) => b[1] - a[1]);
+    const sortedTags = Array.from(tagCounts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 12);
+
+    let html = `
+      <div class="stats-kpi-grid">
+        <div class="stats-kpi-card">
+          <div class="stats-kpi-value">${entries.length}</div>
+          <div class="stats-kpi-label">日記篇數</div>
+        </div>
+        <div class="stats-kpi-card">
+          <div class="stats-kpi-value">${totalPhotos}</div>
+          <div class="stats-kpi-label">珍藏照片</div>
+        </div>
+        <div class="stats-kpi-card">
+          <div class="stats-kpi-value">${totalChars.toLocaleString()}</div>
+          <div class="stats-kpi-label">記錄字數</div>
+        </div>
+      </div>
+    `;
+
+    if (scope === 'year') {
+      const maxMonth = Math.max(1, ...monthlyCounts);
+      html += `
+        <div class="stats-section">
+          <h4 class="stats-section-title">${state.year} 年每月寫作活躍度</h4>
+          <div class="stats-monthly-bars">
+            ${monthlyCounts
+              .map((cnt, idx) => {
+                const h = cnt > 0 ? Math.max(12, Math.round((cnt / maxMonth) * 72)) : 4;
+                return `
+                  <div class="stats-bar-col">
+                    <span class="stats-bar-num">${cnt > 0 ? cnt : ''}</span>
+                    <div class="stats-bar-fill${cnt === 0 ? ' empty' : ''}" style="height:${h}px"></div>
+                    <span class="stats-bar-label">${idx + 1}</span>
+                  </div>
+                `;
+              })
+              .join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    html += `
+      <div class="stats-section">
+        <h4 class="stats-section-title">心情分布</h4>
+        <div class="stats-mood-list">
+          ${sortedMoods
+            .map(([moodId, cnt]) => {
+              const m = getMoodObj(moodId);
+              const pct = Math.round((cnt / entries.length) * 100);
+              return `
+                <div class="stats-mood-row">
+                  <span class="stats-mood-name">${m.icon} ${escapeHtml(m.label)}</span>
+                  <div class="stats-mood-track"><div class="stats-mood-bar" style="width:${pct}%"></div></div>
+                  <span class="stats-mood-count">${cnt} 篇 · ${pct}%</span>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+    `;
+
+    if (sortedTags.length > 0) {
+      html += `
+        <div class="stats-section">
+          <h4 class="stats-section-title">最常使用的標籤</h4>
+          <div class="stats-tags-wrap">
+            ${sortedTags
+              .map(([tag, cnt]) => `<span class="stats-tag-badge">#${escapeHtml(tag)} <strong>${cnt}</strong></span>`)
+              .join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    contentEl.innerHTML = html;
+  } catch (err) {
+    loadingEl.classList.add('hidden');
+    showToast(err.message || '載入統計資料失敗', 3500);
+  }
+}
+
 // ==================== SEARCH ====================
 function renderSearchTagFilters() {
   const tagRow = $('search-tag-filters');
@@ -1391,6 +1535,9 @@ function bindEvents() {
     renderMonthCards();
   });
   $('btn-fab-home').addEventListener('click', () => openNewEntry());
+  $('btn-open-stats').addEventListener('click', () => openStatsModal('year'));
+  $('btn-stats-year').addEventListener('click', () => openStatsModal('year'));
+  $('btn-stats-all').addEventListener('click', () => openStatsModal('all'));
   $('btn-open-gallery').addEventListener('click', () => openGalleryView('year'));
   $('btn-open-search').addEventListener('click', openSearchModal);
   $('btn-open-settings').addEventListener('click', () => {
