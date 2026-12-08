@@ -252,6 +252,82 @@ async function refreshAllData() {
   renderAccountStatus();
   renderDraftBanner();
   await renderMonthCards();
+  renderOnThisDayCard();
+}
+
+// ==================== ON THIS DAY MEMORY CARD ====================
+async function renderOnThisDayCard() {
+  const card = $('on-this-day-card');
+  const listEl = $('otd-list');
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  const targetMmDd = `-${mm}-${dd}`;
+
+  const counts = state.meta.counts || {};
+  const candidateYms = Object.keys(counts).filter((ym) => {
+    const [yStr, mStr] = ym.split('-');
+    return mStr === mm && Number(yStr) < currentYear && Number(counts[ym]) > 0;
+  });
+
+  if (candidateYms.length === 0) {
+    card.classList.add('hidden');
+    return;
+  }
+
+  try {
+    const monthArrays = await Promise.all(candidateYms.map((ym) => loadEntriesForMonth(ym)));
+    const matches = monthArrays
+      .flat()
+      .filter((entry) => entry && typeof entry.date === 'string' && entry.date.endsWith(targetMmDd))
+      .sort((a, b) => b.date.localeCompare(a.date));
+
+    if (matches.length === 0) {
+      card.classList.add('hidden');
+      return;
+    }
+
+    $('otd-title').textContent = `✨ 那年今日 · ${now.getMonth() + 1} 月 ${now.getDate()} 日`;
+    listEl.innerHTML = '';
+    const store = getStore();
+
+    for (const entry of matches) {
+      const entryYear = Number(entry.date.slice(0, 4));
+      const yearsAgo = currentYear - entryYear;
+      const mood = getMoodObj(entry.mood);
+      const title = (entry.title || '').trim() || '無標題日記';
+      const excerpt = (entry.content || '').trim().replace(/\s+/g, ' ');
+      const firstPhoto = Array.isArray(entry.photos) && entry.photos.length > 0 ? entry.photos[0] : null;
+
+      const row = document.createElement('div');
+      row.className = 'otd-item';
+      row.innerHTML = `
+        <div class="otd-item-body">
+          <div class="otd-year-badge">${yearsAgo} 年前 · ${entryYear} 年 ${mood.icon}</div>
+          <div class="otd-item-title">${escapeHtml(title)}</div>
+          ${excerpt ? `<div class="otd-item-excerpt">${escapeHtml(excerpt)}</div>` : ''}
+        </div>
+      `;
+
+      if (firstPhoto && firstPhoto.fileId) {
+        const img = document.createElement('img');
+        img.className = 'otd-thumb';
+        img.alt = '';
+        row.appendChild(img);
+        store.getPhotoUrl(firstPhoto.fileId).then((url) => {
+          if (url) img.src = url;
+        }).catch(() => {});
+      }
+
+      row.addEventListener('click', () => openReader(entry));
+      listEl.appendChild(row);
+    }
+
+    card.classList.remove('hidden');
+  } catch {
+    card.classList.add('hidden');
+  }
 }
 
 function findFirstPhotoInEntries(entries) {
@@ -1255,6 +1331,7 @@ function bindEvents() {
   $('btn-month-back').addEventListener('click', () => {
     showView('view-home');
     renderMonthCards();
+    renderOnThisDayCard();
   });
   $('btn-customize-month').addEventListener('click', openMonthCustomizer);
   $('btn-fab-month').addEventListener('click', () => {
