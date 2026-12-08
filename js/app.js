@@ -33,6 +33,9 @@ import {
 import { extractExifFromFile, reverseGeocode } from './exif.js';
 
 // ==================== STATE ====================
+const DRAFT_STORAGE_KEY = 'card_diary_autosave_draft_v1';
+let draftSaveTimer = null;
+
 const state = {
   year: new Date().getFullYear(),
   activeYearMonth: null,
@@ -41,6 +44,7 @@ const state = {
   readingEntry: null,           // entry currently shown in Reader View
   editingEntry: null,           // draft object in editor
   editingOriginalYm: null,
+  editingInitialSnapshot: '',
   suggestedPhotoDate: null,
   customMonthDraft: null,
   activePickerPoll: null,
@@ -66,7 +70,91 @@ function showToast(msg, duration = 2600) {
 function showView(viewId) {
   document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
   $(viewId).classList.add('active');
+  if (viewId === 'view-home') {
+    renderDraftBanner();
+  }
   window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+// ==================== AUTO-DRAFT PROTECTION ====================
+function loadSavedDraft() {
+  try {
+    const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.draft) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function clearSavedDraft() {
+  clearTimeout(draftSaveTimer);
+  localStorage.removeItem(DRAFT_STORAGE_KEY);
+  renderDraftBanner();
+}
+
+function renderDraftBanner() {
+  const banner = $('draft-banner');
+  const saved = loadSavedDraft();
+  if (!saved || !saved.draft) {
+    banner.classList.add('hidden');
+    return;
+  }
+  const d = saved.draft;
+  const snippet = (d.title || d.content || '').trim().replace(/\s+/g, ' ').slice(0, 16);
+  const label = snippet ? `${d.date} · 「${snippet}${snippet.length >= 16 ? '…' : ''}」` : `${d.date}`;
+  $('draft-banner-text').textContent = `📝 未儲存的草稿（${label}）`;
+  banner.classList.remove('hidden');
+}
+
+function persistDraftNow() {
+  if (!state.editingEntry || !$('view-editor').classList.contains('active')) return;
+  const draft = state.editingEntry;
+  draft.title = $('editor-title').value;
+  draft.content = $('editor-content').value;
+  draft.location = $('editor-location').value;
+  draft.date = $('editor-date-input').value || draft.date;
+
+  const hasContent = Boolean(
+    (draft.title && draft.title.trim()) ||
+    (draft.content && draft.content.trim()) ||
+    (draft.photos && draft.photos.length > 0) ||
+    (draft.tags && draft.tags.length > 0)
+  );
+  const currentSnapshot = JSON.stringify({
+    date: draft.date,
+    title: draft.title,
+    content: draft.content,
+    location: draft.location,
+    mood: draft.mood,
+    weather: draft.weather,
+    tags: draft.tags,
+    photos: draft.photos
+  });
+
+  if (!hasContent || currentSnapshot === state.editingInitialSnapshot) {
+    return;
+  }
+
+  try {
+    localStorage.setItem(
+      DRAFT_STORAGE_KEY,
+      JSON.stringify({
+        draft,
+        originalYm: state.editingOriginalYm,
+        savedAt: Date.now()
+      })
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function scheduleDraftSave() {
+  clearTimeout(draftSaveTimer);
+  draftSaveTimer = setTimeout(persistDraftNow, 400);
 }
 
 function openModal(id) {
@@ -161,6 +249,7 @@ async function refreshAllData() {
     state.meta = { months: {}, counts: {}, autoCovers: {}, savedTags: [...DEFAULT_TAGS] };
   }
   renderAccountStatus();
+  renderDraftBanner();
   await renderMonthCards();
 }
 
@@ -437,9 +526,21 @@ function openNewEntry(defaultDate = null) {
   openEditor(draft, true);
 }
 
-function openEditor(entry, isNew = false) {
+function openEditor(entry, isNew = false, overrideOriginalYm = undefined) {
   state.editingEntry = JSON.parse(JSON.stringify(entry));
-  state.editingOriginalYm = isNew ? null : getYearMonthKey(entry.date);
+  state.editingOriginalYm = overrideOriginalYm !== undefined
+    ? overrideOriginalYm
+    : (isNew ? null : getYearMonthKey(entry.date));
+  state.editingInitialSnapshot = JSON.stringify({
+    date: state.editingEntry.date,
+    title: state.editingEntry.title || '',
+    content: state.editingEntry.content || '',
+    location: state.editingEntry.location || '',
+    mood: state.editingEntry.mood,
+    weather: state.editingEntry.weather,
+    tags: state.editingEntry.tags || [],
+    photos: state.editingEntry.photos || []
+  });
   state.suggestedPhotoDate = null;
 
   $('photo-date-hint').classList.add('hidden');
@@ -500,6 +601,7 @@ function renderEditorTags() {
         state.editingEntry.tags.push(tag);
       }
       renderEditorTags();
+      scheduleDraftSave();
     });
     picker.appendChild(btn);
   });
@@ -561,6 +663,7 @@ function renderEditorPhotos() {
     removeBtn.addEventListener('click', async () => {
       state.editingEntry.photos.splice(idx, 1);
       renderEditorPhotos();
+      scheduleDraftSave();
     });
 
     img.addEventListener('click', () => {
@@ -647,6 +750,7 @@ async function saveCurrentEntry() {
     state.meta.autoCovers[targetYm] = findFirstPhotoInEntries(saved);
     await store.saveMeta(state.meta);
 
+    clearSavedDraft();
     showToast('日記已儲存');
     state.year = Number(targetYm.slice(0, 4));
     await openMonthView(targetYm);
@@ -679,6 +783,7 @@ async function deleteCurrentEntry() {
       store.deletePhoto(p.fileId).catch(() => {});
     }
 
+    clearSavedDraft();
     showToast('已刪除日記');
     await openMonthView(ym);
   } catch (err) {
@@ -808,6 +913,7 @@ async function handleGooglePhotosForEditor() {
         maybeSuggestPhotoDate(firstDate, 'Google 相簿');
       }
       if (imported > 0) {
+        scheduleDraftSave();
         showToast(`已成功匯入 ${imported} 張 Google 相簿照片`);
       }
     }
@@ -860,6 +966,7 @@ async function handleLocalPhotosUpload(files) {
     }
   }
   if (uploadedCount > 0) {
+    scheduleDraftSave();
     showToast(`已加入 ${uploadedCount} 張照片`);
   }
 }
@@ -889,6 +996,7 @@ function openChoicePicker(type) {
         $('editor-weather-icon').textContent = item.icon;
         $('editor-weather-label').textContent = item.label;
       }
+      scheduleDraftSave();
       closeModal('modal-picker');
     });
     grid.appendChild(btn);
@@ -1082,6 +1190,20 @@ function bindEvents() {
     renderSettingsModal();
     openModal('modal-settings');
   });
+  $('btn-draft-resume').addEventListener('click', () => {
+    const saved = loadSavedDraft();
+    if (!saved || !saved.draft) {
+      renderDraftBanner();
+      return;
+    }
+    openEditor(saved.draft, !saved.draft.id, saved.originalYm);
+    state.editingInitialSnapshot = ''; // Ensure resumed draft stays protected until saved
+    showToast('已恢復未儲存的草稿');
+  });
+  $('btn-draft-discard').addEventListener('click', () => {
+    clearSavedDraft();
+    showToast('已捨棄暫存草稿');
+  });
 
   // Month view
   $('btn-month-back').addEventListener('click', () => {
@@ -1127,6 +1249,14 @@ function bindEvents() {
     state.editingEntry.date = e.target.value;
     const parts = parseDateParts(e.target.value);
     $('editor-date-display').textContent = `${parts.year} 年 ${parts.month} 月 ${parts.day} 日 ${parts.weekday}`;
+    scheduleDraftSave();
+  });
+  $('editor-title').addEventListener('input', scheduleDraftSave);
+  $('editor-content').addEventListener('input', scheduleDraftSave);
+  $('editor-location').addEventListener('input', scheduleDraftSave);
+  window.addEventListener('pagehide', persistDraftNow);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') persistDraftNow();
   });
   $('btn-editor-save').addEventListener('click', saveCurrentEntry);
   $('btn-editor-delete').addEventListener('click', deleteCurrentEntry);

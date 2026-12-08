@@ -164,6 +164,27 @@ button, input, textarea {
   gap: 10px;
 }
 
+.draft-banner {
+  margin: 0 18px 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: #F4EFE3;
+  border: 1px solid #E3D9C3;
+  font-size: 13px;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.draft-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .demo-banner code {
   background: rgba(0, 0, 0, 0.06);
   padding: 1px 5px;
