@@ -1,4 +1,6 @@
 // Google Identity Services (GIS) OAuth 2.0 authentication module
+// Supports silent background refresh via Vercel /api/auth-exchange & /api/auth-refresh
+// when GOOGLE_CLIENT_SECRET is configured, with automatic fallback to token flow.
 
 import { GOOGLE_SCOPES } from './config.js';
 
@@ -6,7 +8,9 @@ const STORAGE_TOKEN_KEY = 'card_diary_google_session_v1';
 const STORAGE_CLIENT_ID_KEY = 'card_diary_google_client_id';
 
 let cachedClientId = '';
-let tokenClient = null;
+let hasRefreshSupport = false;
+let configLoaded = false;
+let refreshPromise = null;
 let session = loadStoredSession();
 
 function loadStoredSession() {
@@ -14,7 +18,7 @@ function loadStoredSession() {
     const raw = localStorage.getItem(STORAGE_TOKEN_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (!parsed || !parsed.accessToken || !parsed.expiresAt) return null;
+    if (!parsed || (!parsed.accessToken && !parsed.refreshToken)) return null;
     return parsed;
   } catch {
     return null;
@@ -31,7 +35,7 @@ function saveSession(nextSession) {
 }
 
 export async function resolveGoogleClientId() {
-  if (cachedClientId) return cachedClientId;
+  if (configLoaded && cachedClientId) return cachedClientId;
 
   // 1. Try Vercel serverless /api/config
   try {
@@ -40,6 +44,8 @@ export async function resolveGoogleClientId() {
       const data = await res.json();
       if (data && data.googleClientId) {
         cachedClientId = data.googleClientId.trim();
+        hasRefreshSupport = Boolean(data.hasRefreshSupport);
+        configLoaded = true;
         return cachedClientId;
       }
     }
@@ -52,13 +58,13 @@ export async function resolveGoogleClientId() {
   if (stored) {
     cachedClientId = stored;
   }
+  configLoaded = true;
   return cachedClientId;
 }
 
 export function setManualClientId(clientId) {
   const cleaned = (clientId || '').trim();
   cachedClientId = cleaned;
-  tokenClient = null;
   if (cleaned) {
     localStorage.setItem(STORAGE_CLIENT_ID_KEY, cleaned);
   } else {
@@ -75,11 +81,15 @@ export function getSession() {
 }
 
 export function isTokenValid() {
-  return Boolean(session && session.accessToken && Date.now() < session.expiresAt - 60_000);
+  return Boolean(session && session.accessToken && Date.now() < (session.expiresAt || 0) - 60_000);
+}
+
+export function hasRefreshToken() {
+  return Boolean(session && session.refreshToken);
 }
 
 export function isSignedIn() {
-  return isTokenValid();
+  return isTokenValid() || hasRefreshToken();
 }
 
 export function getAccessToken() {
@@ -122,16 +132,94 @@ async function fetchUserProfile(accessToken) {
   }
 }
 
-export async function signIn({ prompt = '' } = {}) {
-  const clientId = await resolveGoogleClientId();
-  if (!clientId) {
-    throw new Error('尚未設定 Google Client ID，請先到設定頁面填入或在 Vercel 環境變數設定 GOOGLE_CLIENT_ID。');
+async function refreshAccessTokenSilently() {
+  if (!session || !session.refreshToken) {
+    throw new Error('Google 登入已過期，請重新登入。');
   }
+  if (refreshPromise) return refreshPromise;
 
-  await waitForGis();
+  refreshPromise = (async () => {
+    try {
+      const res = await fetch('/api/auth-refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: session.refreshToken })
+      });
 
+      if (res.status === 401) {
+        saveSession(null);
+        throw new Error('Google 登入憑證已過期，請重新點右上角登入。');
+      }
+      if (!res.ok) {
+        throw new Error('自動續期暫時失敗，請稍後再試或重新登入。');
+      }
+
+      const data = await res.json();
+      const expiresInSec = Number(data.expires_in) || 3599;
+      const next = {
+        ...session,
+        accessToken: data.access_token,
+        expiresAt: Date.now() + expiresInSec * 1000
+      };
+      saveSession(next);
+      return next.accessToken;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
+}
+
+async function signInWithCodeFlow(clientId) {
   return new Promise((resolve, reject) => {
-    tokenClient = window.google.accounts.oauth2.initTokenClient({
+    const codeClient = window.google.accounts.oauth2.initCodeClient({
+      client_id: clientId,
+      scope: GOOGLE_SCOPES,
+      ux_mode: 'popup',
+      callback: async (response) => {
+        if (response.error || !response.code) {
+          reject(new Error(`Google 登入失敗：${response.error_description || response.error || '未取得授權碼'}`));
+          return;
+        }
+        try {
+          const exRes = await fetch('/api/auth-exchange', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code: response.code })
+          });
+          const data = await exRes.json().catch(() => ({}));
+          if (!exRes.ok || !data.access_token) {
+            reject(new Error(`授權交換失敗：${data.detail || data.error || exRes.status}`));
+            return;
+          }
+
+          const expiresInSec = Number(data.expires_in) || 3599;
+          const user = await fetchUserProfile(data.access_token);
+          const next = {
+            accessToken: data.access_token,
+            refreshToken: data.refresh_token || (session && session.refreshToken) || null,
+            expiresAt: Date.now() + expiresInSec * 1000,
+            user: user || (session && session.user) || { name: 'Google 使用者', email: '', picture: '' }
+          };
+          saveSession(next);
+          resolve(next);
+        } catch (err) {
+          reject(new Error(err && err.message ? err.message : '無法完成 Google 登入授權。'));
+        }
+      },
+      error_callback: (err) => {
+        reject(new Error(err && err.message ? err.message : '登入視窗已取消或被瀏覽器阻擋。'));
+      }
+    });
+
+    codeClient.requestCode();
+  });
+}
+
+async function signInWithTokenFlow(clientId, prompt = '') {
+  return new Promise((resolve, reject) => {
+    const tokenClient = window.google.accounts.oauth2.initTokenClient({
       client_id: clientId,
       scope: GOOGLE_SCOPES,
       callback: async (tokenResponse) => {
@@ -143,6 +231,7 @@ export async function signIn({ prompt = '' } = {}) {
         const user = await fetchUserProfile(tokenResponse.access_token);
         const next = {
           accessToken: tokenResponse.access_token,
+          refreshToken: null,
           expiresAt: Date.now() + expiresInSec * 1000,
           user: user || (session && session.user) || { name: 'Google 使用者', email: '', picture: '' }
         };
@@ -158,9 +247,26 @@ export async function signIn({ prompt = '' } = {}) {
   });
 }
 
+export async function signIn({ prompt = '' } = {}) {
+  const clientId = await resolveGoogleClientId();
+  if (!clientId) {
+    throw new Error('尚未設定 Google Client ID，請先到設定頁面填入或在 Vercel 環境變數設定 GOOGLE_CLIENT_ID。');
+  }
+
+  await waitForGis();
+
+  if (hasRefreshSupport) {
+    return await signInWithCodeFlow(clientId);
+  }
+  return await signInWithTokenFlow(clientId, prompt);
+}
+
 export async function ensureAccessToken() {
   if (isTokenValid()) {
     return session.accessToken;
+  }
+  if (hasRefreshToken()) {
+    return await refreshAccessTokenSilently();
   }
   const next = await signIn({ prompt: '' });
   return next.accessToken;
