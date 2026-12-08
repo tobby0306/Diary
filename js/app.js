@@ -5,6 +5,7 @@ import {
   CARD_PALETTE,
   MOODS,
   WEATHERS,
+  DEFAULT_TAGS,
   formatDateKey,
   getYearMonthKey,
   parseDateParts
@@ -153,9 +154,10 @@ async function refreshAllData() {
     if (!state.meta.months) state.meta.months = {};
     if (!state.meta.counts) state.meta.counts = {};
     if (!state.meta.autoCovers) state.meta.autoCovers = {};
+    if (!Array.isArray(state.meta.savedTags)) state.meta.savedTags = [...DEFAULT_TAGS];
   } catch (err) {
     showToast(err.message || '讀取雲端資料失敗', 3600);
-    state.meta = { months: {}, counts: {}, autoCovers: {} };
+    state.meta = { months: {}, counts: {}, autoCovers: {}, savedTags: [...DEFAULT_TAGS] };
   }
   renderAccountStatus();
   await renderMonthCards();
@@ -415,17 +417,73 @@ function syncEditorInputsFromDraft() {
   renderEditorPhotos();
 }
 
+function getSavedTags() {
+  if (!Array.isArray(state.meta.savedTags)) {
+    state.meta.savedTags = [...DEFAULT_TAGS];
+  }
+  return state.meta.savedTags;
+}
+
 function renderEditorTags() {
+  const picker = $('editor-tags-picker');
   const list = $('editor-tags-list');
-  const tags = state.editingEntry.tags || [];
+  const entryTags = state.editingEntry.tags || [];
+  const savedTags = getSavedTags();
+
+  // Quick-pick preset tags (tap to toggle on/off)
+  picker.innerHTML = '';
+  savedTags.forEach((tag) => {
+    const isSelected = entryTags.includes(tag);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `tag-pick-chip${isSelected ? ' selected' : ''}`;
+    btn.textContent = isSelected ? `✓ #${tag}` : `#${tag}`;
+    btn.addEventListener('click', () => {
+      const idx = state.editingEntry.tags.indexOf(tag);
+      if (idx >= 0) {
+        state.editingEntry.tags.splice(idx, 1);
+      } else {
+        state.editingEntry.tags.push(tag);
+      }
+      renderEditorTags();
+    });
+    picker.appendChild(btn);
+  });
+
+  // Extra tags on this entry that are no longer in savedTags
   list.innerHTML = '';
-  tags.forEach((tag, idx) => {
+  entryTags.forEach((tag, idx) => {
+    if (savedTags.includes(tag)) return;
     const chip = document.createElement('span');
     chip.className = 'tag-chip';
     chip.innerHTML = `#${escapeHtml(tag)} <button type="button" aria-label="移除標籤">×</button>`;
     chip.querySelector('button').addEventListener('click', () => {
       state.editingEntry.tags.splice(idx, 1);
       renderEditorTags();
+    });
+    list.appendChild(chip);
+  });
+}
+
+function renderManageTagsModal() {
+  const list = $('manage-tags-list');
+  const savedTags = getSavedTags();
+  list.innerHTML = '';
+
+  if (savedTags.length === 0) {
+    list.innerHTML = '<span class="muted-text small">目前沒有常用標籤，請從上方新增。</span>';
+    return;
+  }
+
+  savedTags.forEach((tag, idx) => {
+    const chip = document.createElement('span');
+    chip.className = 'tag-chip';
+    chip.innerHTML = `#${escapeHtml(tag)} <button type="button" aria-label="刪除常用標籤">×</button>`;
+    chip.querySelector('button').addEventListener('click', () => {
+      state.meta.savedTags.splice(idx, 1);
+      renderManageTagsModal();
+      if (state.editingEntry) renderEditorTags();
+      getStore().saveMeta(state.meta).catch(() => {});
     });
     list.appendChild(chip);
   });
@@ -1029,10 +1087,15 @@ function bindEvents() {
     const input = $('editor-tag-input');
     const val = input.value.trim().replace(/^#/, '');
     if (!val) return;
+    const savedTags = getSavedTags();
+    if (!savedTags.includes(val)) {
+      savedTags.push(val);
+      getStore().saveMeta(state.meta).catch(() => {});
+    }
     if (!state.editingEntry.tags.includes(val)) {
       state.editingEntry.tags.push(val);
-      renderEditorTags();
     }
+    renderEditorTags();
     input.value = '';
   };
   $('btn-add-tag').addEventListener('click', addTag);
@@ -1040,6 +1103,36 @@ function bindEvents() {
     if (e.key === 'Enter') {
       e.preventDefault();
       addTag();
+    }
+  });
+
+  // Manage Saved Tags modal
+  $('btn-manage-tags').addEventListener('click', () => {
+    $('manage-tag-input').value = '';
+    renderManageTagsModal();
+    openModal('modal-tags');
+  });
+  const addManagedTag = () => {
+    const input = $('manage-tag-input');
+    const val = input.value.trim().replace(/^#/, '');
+    if (!val) return;
+    const savedTags = getSavedTags();
+    if (!savedTags.includes(val)) {
+      savedTags.push(val);
+      getStore().saveMeta(state.meta).catch(() => {});
+      renderManageTagsModal();
+      if (state.editingEntry) renderEditorTags();
+      showToast(`已新增常用標籤 #${val}`);
+    } else {
+      showToast(`#${val} 已經在常用標籤裡了`);
+    }
+    input.value = '';
+  };
+  $('btn-manage-tag-add').addEventListener('click', addManagedTag);
+  $('manage-tag-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addManagedTag();
     }
   });
 

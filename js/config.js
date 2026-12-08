@@ -54,6 +54,8 @@ export const WEATHERS = [
 
 export const WEEKDAYS_ZH = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
 
+export const DEFAULT_TAGS = ['日常', '美食', '旅遊', '家人', '工作', '心情'];
+
 export function formatDateKey(date = new Date()) {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
