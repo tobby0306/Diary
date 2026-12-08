@@ -38,6 +38,7 @@ const state = {
   activeYearMonth: null,
   meta: { months: {}, counts: {} },
   monthEntriesCache: new Map(), // YYYY-MM -> entries[]
+  readingEntry: null,           // entry currently shown in Reader View
   editingEntry: null,           // draft object in editor
   editingOriginalYm: null,
   suggestedPhotoDate: null,
@@ -346,7 +347,7 @@ function renderEntriesList(container, entries) {
       </div>
     `;
 
-    card.addEventListener('click', () => openEditor(entry));
+    card.addEventListener('click', () => openReader(entry));
     container.appendChild(card);
 
     if (photos.length > 0) {
@@ -362,6 +363,59 @@ function renderEntriesList(container, entries) {
       }
     }
   }
+}
+
+// ==================== READER VIEW (POSTCARD MODE) ====================
+function openReader(entry) {
+  state.readingEntry = entry;
+  state.activeYearMonth = getYearMonthKey(entry.date);
+
+  const parts = parseDateParts(entry.date);
+  const mood = getMoodObj(entry.mood);
+  const weather = getWeatherObj(entry.weather);
+  const photos = Array.isArray(entry.photos) ? entry.photos : [];
+  const tags = Array.isArray(entry.tags) ? entry.tags : [];
+
+  $('reader-bar-date').textContent = `${parts.year} 年 ${parts.month} 月`;
+  $('reader-day').textContent = String(parts.day).padStart(2, '0');
+  $('reader-full-date').textContent = `${parts.year} 年 ${parts.month} 月 ${parts.day} 日 · ${parts.weekday}`;
+
+  const pillsEl = $('reader-meta-pills');
+  pillsEl.innerHTML = `
+    <span class="reader-pill">${mood.icon} ${escapeHtml(mood.label)}</span>
+    <span class="reader-pill">${weather.icon} ${escapeHtml(weather.label)}</span>
+    ${entry.location ? `<span class="reader-pill">📍 ${escapeHtml(entry.location)}</span>` : ''}
+  `;
+
+  const photosEl = $('reader-photos');
+  photosEl.innerHTML = '';
+  photosEl.className = `reader-photos ${photos.length === 1 ? 'single' : 'multi'}`;
+  const store = getStore();
+  photos.forEach((p) => {
+    const img = document.createElement('img');
+    img.className = 'reader-photo-img';
+    img.alt = p.name || '日記照片';
+    img.addEventListener('click', () => {
+      if (img.src) {
+        $('lightbox-img').src = img.src;
+        openModal('modal-lightbox');
+      }
+    });
+    photosEl.appendChild(img);
+    store.getPhotoUrl(p.fileId).then((url) => {
+      if (url) img.src = url;
+    }).catch(() => {});
+  });
+
+  $('reader-title').textContent = (entry.title || '').trim();
+  $('reader-content').textContent = entry.content || '';
+
+  const tagsEl = $('reader-tags');
+  tagsEl.innerHTML = tags
+    .map((t) => `<span class="entry-tag-pill">#${escapeHtml(t)}</span>`)
+    .join('');
+
+  showView('view-reader');
 }
 
 // ==================== EDITOR VIEW ====================
@@ -1044,9 +1098,25 @@ function bindEvents() {
   });
   $('btn-empty-new').addEventListener('click', () => $('btn-fab-month').click());
 
+  // Reader view
+  $('btn-reader-back').addEventListener('click', () => {
+    if (state.activeYearMonth) {
+      openMonthView(state.activeYearMonth);
+    } else {
+      showView('view-home');
+    }
+  });
+  $('btn-reader-edit').addEventListener('click', () => {
+    if (state.readingEntry) {
+      openEditor(state.readingEntry, false);
+    }
+  });
+
   // Editor view
   $('btn-editor-back').addEventListener('click', () => {
-    if (state.activeYearMonth) {
+    if (state.editingEntry && state.editingEntry.id && state.readingEntry && state.readingEntry.id === state.editingEntry.id) {
+      openReader(state.readingEntry);
+    } else if (state.activeYearMonth) {
       openMonthView(state.activeYearMonth);
     } else {
       showView('view-home');

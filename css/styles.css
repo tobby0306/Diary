@@ -526,6 +526,140 @@ button, input, textarea {
   transform: scale(0.93);
 }
 
+/* ==================== READER VIEW (POSTCARD MODE) ==================== */
+.reader-bar-date {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+.reader-container {
+  padding: 18px 16px 40px;
+}
+
+.reader-card {
+  background: var(--surface);
+  border-radius: 22px;
+  padding: 24px 20px 28px;
+  box-shadow: var(--shadow-card);
+  border: 1px solid rgba(230, 227, 220, 0.75);
+}
+
+.reader-date-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 18px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.reader-day {
+  font-family: var(--font-serif);
+  font-size: 42px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink);
+  min-width: 52px;
+}
+
+.reader-date-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.reader-full-date {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  margin-bottom: 6px;
+}
+
+.reader-meta-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.reader-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.reader-photos {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.reader-photos:empty {
+  display: none;
+}
+
+.reader-photos.single {
+  grid-template-columns: 1fr;
+}
+
+.reader-photos.multi {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.reader-photo-img {
+  width: 100%;
+  border-radius: 14px;
+  object-fit: cover;
+  background: var(--surface-soft);
+  cursor: zoom-in;
+}
+
+.reader-photos.single .reader-photo-img {
+  max-height: 440px;
+}
+
+.reader-photos.multi .reader-photo-img {
+  aspect-ratio: 1 / 1;
+}
+
+.reader-title {
+  margin: 0 0 12px;
+  font-family: var(--font-serif);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.reader-title:empty {
+  display: none;
+}
+
+.reader-content {
+  font-size: 16px;
+  line-height: 1.9;
+  color: var(--ink);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.reader-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.reader-tags:empty {
+  display: none;
+}
+
 /* ==================== EDITOR VIEW ==================== */
 .editor-bar {
   position: sticky;

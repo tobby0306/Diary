@@ -96,6 +96,35 @@
       </button>
     </section>
 
+    <!-- ==================== READER VIEW (POSTCARD MODE) ==================== -->
+    <section id="view-reader" class="view">
+      <header class="editor-bar">
+        <button id="btn-reader-back" class="icon-btn" aria-label="返回">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <span id="reader-bar-date" class="reader-bar-date">2026 年 12 月</span>
+        <button id="btn-reader-edit" class="btn-save">編輯</button>
+      </header>
+
+      <main class="reader-container">
+        <article class="reader-card">
+          <div class="reader-date-header">
+            <div id="reader-day" class="reader-day">07</div>
+            <div class="reader-date-meta">
+              <div id="reader-full-date" class="reader-full-date">2026 年 12 月 · 週一</div>
+              <div id="reader-meta-pills" class="reader-meta-pills"></div>
+            </div>
+          </div>
+
+          <div id="reader-photos" class="reader-photos"></div>
+
+          <h1 id="reader-title" class="reader-title"></h1>
+          <div id="reader-content" class="reader-content"></div>
+          <div id="reader-tags" class="reader-tags"></div>
+        </article>
+      </main>
+    </section>
+
     <!-- ==================== EDITOR VIEW ==================== -->
     <section id="view-editor" class="view">
       <header class="editor-bar">
