@@ -150,12 +150,31 @@ async function refreshAllData() {
   try {
     await store.init();
     state.meta = await store.loadMeta();
+    if (!state.meta.months) state.meta.months = {};
+    if (!state.meta.counts) state.meta.counts = {};
+    if (!state.meta.autoCovers) state.meta.autoCovers = {};
   } catch (err) {
     showToast(err.message || '讀取雲端資料失敗', 3600);
-    state.meta = { months: {}, counts: {} };
+    state.meta = { months: {}, counts: {}, autoCovers: {} };
   }
   renderAccountStatus();
   await renderMonthCards();
+}
+
+function findFirstPhotoInEntries(entries) {
+  for (const entry of entries || []) {
+    if (Array.isArray(entry.photos) && entry.photos.length > 0 && entry.photos[0].fileId) {
+      return entry.photos[0].fileId;
+    }
+  }
+  return null;
+}
+
+function resolveMonthCoverPhotoId(ym) {
+  const custom = (state.meta.months && state.meta.months[ym]) || {};
+  if (custom.coverPhotoId) return custom.coverPhotoId;
+  if (custom.disableAutoCover) return null;
+  return (state.meta.autoCovers && state.meta.autoCovers[ym]) || null;
 }
 
 // ==================== HOME VIEW: MONTHLY CARDS ====================
@@ -196,9 +215,27 @@ async function renderMonthCards() {
     btn.addEventListener('click', () => openMonthView(ym));
     grid.appendChild(btn);
 
-    if (custom.coverPhotoId) {
-      store.getPhotoUrl(custom.coverPhotoId).then((url) => {
+    const coverPhotoId = resolveMonthCoverPhotoId(ym);
+    if (coverPhotoId) {
+      store.getPhotoUrl(coverPhotoId).then((url) => {
         if (url) btn.style.backgroundImage = `url("${url}")`;
+      }).catch(() => {});
+    } else if (
+      count > 0 &&
+      !custom.disableAutoCover &&
+      !(state.meta.autoCovers && Object.prototype.hasOwnProperty.call(state.meta.autoCovers, ym))
+    ) {
+      // Backfill auto-cover for existing months that already have diary entries with photos
+      loadEntriesForMonth(ym).then((entries) => {
+        const autoId = findFirstPhotoInEntries(entries);
+        if (!state.meta.autoCovers) state.meta.autoCovers = {};
+        state.meta.autoCovers[ym] = autoId;
+        if (autoId) {
+          store.saveMeta(state.meta).catch(() => {});
+          store.getPhotoUrl(autoId).then((url) => {
+            if (url) btn.style.backgroundImage = `url("${url}")`;
+          }).catch(() => {});
+        }
       }).catch(() => {});
     }
   }
@@ -220,6 +257,13 @@ async function openMonthView(ym) {
   try {
     const entries = await loadEntriesForMonth(ym);
     loadingEl.classList.add('hidden');
+    if (!state.meta.autoCovers) state.meta.autoCovers = {};
+    const autoId = findFirstPhotoInEntries(entries);
+    if (state.meta.autoCovers[ym] !== autoId) {
+      state.meta.autoCovers[ym] = autoId;
+      getStore().saveMeta(state.meta).catch(() => {});
+      await renderMonthHero(ym);
+    }
     if (entries.length === 0) {
       emptyEl.classList.remove('hidden');
     } else {
@@ -243,9 +287,10 @@ async function renderMonthHero(ym) {
   $('month-hero-title').textContent = mObj.zh;
   $('month-hero-subtitle').textContent = custom.subtitle || mObj.subtitle;
 
-  if (custom.coverPhotoId) {
+  const coverPhotoId = resolveMonthCoverPhotoId(ym);
+  if (coverPhotoId) {
     try {
-      const url = await getStore().getPhotoUrl(custom.coverPhotoId);
+      const url = await getStore().getPhotoUrl(coverPhotoId);
       if (url) hero.style.backgroundImage = `url("${url}")`;
     } catch {
       // Fallback to solid color
@@ -463,6 +508,8 @@ async function saveCurrentEntry() {
     const targetYm = getYearMonthKey(draft.date);
     const store = getStore();
 
+    if (!state.meta.autoCovers) state.meta.autoCovers = {};
+
     // If date moved to a different month, remove from old month
     if (state.editingOriginalYm && state.editingOriginalYm !== targetYm) {
       const oldEntries = await loadEntriesForMonth(state.editingOriginalYm);
@@ -470,6 +517,7 @@ async function saveCurrentEntry() {
       const savedOld = await store.saveMonthEntries(state.editingOriginalYm, remaining);
       state.monthEntriesCache.set(state.editingOriginalYm, savedOld);
       state.meta.counts[state.editingOriginalYm] = savedOld.length;
+      state.meta.autoCovers[state.editingOriginalYm] = findFirstPhotoInEntries(savedOld);
     }
 
     const monthEntries = await loadEntriesForMonth(targetYm);
@@ -484,6 +532,7 @@ async function saveCurrentEntry() {
     const saved = await store.saveMonthEntries(targetYm, nextList);
     state.monthEntriesCache.set(targetYm, saved);
     state.meta.counts[targetYm] = saved.length;
+    state.meta.autoCovers[targetYm] = findFirstPhotoInEntries(saved);
     await store.saveMeta(state.meta);
 
     showToast('日記已儲存');
@@ -510,6 +559,8 @@ async function deleteCurrentEntry() {
     const saved = await store.saveMonthEntries(ym, remaining);
     state.monthEntriesCache.set(ym, saved);
     state.meta.counts[ym] = saved.length;
+    if (!state.meta.autoCovers) state.meta.autoCovers = {};
+    state.meta.autoCovers[ym] = findFirstPhotoInEntries(saved);
     await store.saveMeta(state.meta);
 
     for (const p of draft.photos || []) {
@@ -746,11 +797,12 @@ function openMonthCustomizer() {
     ym,
     color: existing.color || mObj.defaultColor,
     subtitle: existing.subtitle || mObj.subtitle,
-    coverPhotoId: existing.coverPhotoId || null
+    coverPhotoId: existing.coverPhotoId || null,
+    disableAutoCover: Boolean(existing.disableAutoCover)
   };
 
   $('custom-month-subtitle').value = state.customMonthDraft.subtitle;
-  $('btn-cover-clear').classList.toggle('hidden', !state.customMonthDraft.coverPhotoId);
+  $('btn-cover-clear').classList.toggle('hidden', !resolveMonthCoverPhotoId(ym));
 
   const colorGrid = $('custom-color-grid');
   colorGrid.innerHTML = '';
@@ -778,7 +830,8 @@ async function saveMonthCustomizer() {
   state.meta.months[d.ym] = {
     color: d.color,
     subtitle: d.subtitle,
-    coverPhotoId: d.coverPhotoId || null
+    coverPhotoId: d.coverPhotoId || null,
+    disableAutoCover: Boolean(d.disableAutoCover)
   };
 
   try {
@@ -995,8 +1048,9 @@ function bindEvents() {
   $('btn-cover-clear').addEventListener('click', () => {
     if (!state.customMonthDraft) return;
     state.customMonthDraft.coverPhotoId = null;
+    state.customMonthDraft.disableAutoCover = true;
     $('btn-cover-clear').classList.add('hidden');
-    showToast('已移除封面照片，請按儲存套用');
+    showToast('已改回純色封面，請按儲存套用');
   });
   $('input-cover-local').addEventListener('change', async (e) => {
     const file = e.target.files && e.target.files[0];
@@ -1007,6 +1061,7 @@ function bindEvents() {
       const compressed = await compressImageBlob(file, 1400, 0.85);
       const uploaded = await getStore().uploadPhoto(compressed, `cover_${state.customMonthDraft.ym}.jpg`);
       state.customMonthDraft.coverPhotoId = uploaded.fileId;
+      state.customMonthDraft.disableAutoCover = false;
       $('btn-cover-clear').classList.remove('hidden');
       showToast('封面照片已上傳，請按儲存套用');
     } catch (err) {
@@ -1025,6 +1080,7 @@ function bindEvents() {
         const compressed = await compressImageBlob(raw, 1400, 0.85);
         const uploaded = await getStore().uploadPhoto(compressed, `cover_${state.customMonthDraft.ym}.jpg`);
         state.customMonthDraft.coverPhotoId = uploaded.fileId;
+        state.customMonthDraft.disableAutoCover = false;
         $('btn-cover-clear').classList.remove('hidden');
         showToast('已選取封面照片，請按儲存套用');
       }
