@@ -185,6 +185,7 @@ async function signInWithCodeFlow(clientId) {
       client_id: clientId,
       scope: GOOGLE_SCOPES,
       ux_mode: 'popup',
+      access_type: 'offline',
       prompt: 'consent',
       callback: async (response) => {
         if (response.error || !response.code) {
@@ -257,6 +258,9 @@ async function signInWithTokenFlow(clientId, prompt = '') {
 }
 
 export async function signIn({ prompt = '' } = {}) {
+  if (!hasRefreshSupport) {
+    configLoaded = false;
+  }
   const clientId = await resolveGoogleClientId();
   if (!clientId) {
     throw new Error('尚未設定 Google Client ID，請先到設定頁面填入或在 Vercel 環境變數設定 GOOGLE_CLIENT_ID。');
