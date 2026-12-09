@@ -19,6 +19,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600;700&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="/css/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" defer></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -202,6 +204,7 @@
           </button>
           <div class="location-chip">
             <input id="editor-location" type="text" placeholder="地點" maxlength="40" />
+            <button id="btn-map-pick" class="mini-icon-btn" type="button" title="從地圖選地點" aria-label="從地圖選地點">🗺️</button>
             <button id="btn-geolocate" class="mini-icon-btn" type="button" title="抓取目前位置" aria-label="抓取目前位置">📍</button>
           </div>
         </div>
@@ -400,6 +403,29 @@
             <button id="btn-manage-tag-add" type="button" class="btn-primary small-btn">新增</button>
           </div>
           <div id="manage-tags-list" class="tags-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- OpenStreetMap Location Picker Modal -->
+    <div id="modal-map" class="modal-backdrop hidden">
+      <div class="sheet tall">
+        <div class="sheet-header">
+          <h3>從地圖選擇地點</h3>
+          <button class="sheet-close" data-close="modal-map" aria-label="關閉">×</button>
+        </div>
+        <div class="sheet-body map-sheet-body">
+          <div class="map-search-row">
+            <input id="map-search-input" type="search" class="text-input" placeholder="搜尋地點（例：東京鐵塔、阿里山）…" />
+            <button id="btn-map-search" type="button" class="btn-secondary small">搜尋</button>
+          </div>
+          <div id="map-search-results" class="map-search-results hidden"></div>
+          <div id="map-canvas" class="map-canvas"></div>
+          <p class="muted-text small" style="margin: 8px 0 6px;">在地圖上點擊任何位置即可放置圖釘並自動帶入地名</p>
+          <div class="map-confirm-row">
+            <input id="map-picked-name" type="text" class="text-input" placeholder="請在地圖上點選位置…" maxlength="40" />
+            <button id="btn-map-confirm" type="button" class="btn-primary small-btn">使用</button>
+          </div>
         </div>
       </div>
     </div>

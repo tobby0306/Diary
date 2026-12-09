@@ -1531,6 +1531,124 @@ function runSearch() {
   });
 }
 
+// ==================== MAP LOCATION PICKER (OPENSTREETMAP) ====================
+let leafletMap = null;
+let leafletMarker = null;
+let pickedMapCoords = null;
+
+function initLeafletMapIfNeeded(lat, lng, zoom) {
+  if (!window.L) {
+    showToast('地圖元件載入中，請稍候 1 秒再試');
+    return false;
+  }
+  if (!leafletMap) {
+    leafletMap = window.L.map('map-canvas', { zoomControl: true }).setView([lat, lng], zoom);
+    window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(leafletMap);
+
+    leafletMap.on('click', async (ev) => {
+      const { lat: cLat, lng: cLng } = ev.latlng;
+      placeMapMarker(cLat, cLng);
+      $('map-picked-name').value = '正在查詢地名…';
+      const place = await reverseGeocode(cLat, cLng);
+      $('map-picked-name').value = place;
+    });
+  } else {
+    leafletMap.setView([lat, lng], zoom);
+  }
+  return true;
+}
+
+function placeMapMarker(lat, lng) {
+  pickedMapCoords = { lat, lng };
+  if (!leafletMap || !window.L) return;
+  if (!leafletMarker) {
+    leafletMarker = window.L.marker([lat, lng]).addTo(leafletMap);
+  } else {
+    leafletMarker.setLatLng([lat, lng]);
+  }
+}
+
+function openMapPickerModal() {
+  $('map-search-input').value = '';
+  const resultsEl = $('map-search-results');
+  resultsEl.innerHTML = '';
+  resultsEl.classList.add('hidden');
+
+  const existingCoords = state.editingEntry && state.editingEntry.locationCoords;
+  const existingName = $('editor-location').value.trim();
+  $('map-picked-name').value = existingName;
+  pickedMapCoords = existingCoords ? { ...existingCoords } : null;
+
+  openModal('modal-map');
+
+  const initLat = existingCoords ? existingCoords.lat : 25.033;
+  const initLng = existingCoords ? existingCoords.lng : 121.5654;
+  const initZoom = existingCoords ? 15 : 11;
+
+  if (initLeafletMapIfNeeded(initLat, initLng, initZoom)) {
+    if (existingCoords) {
+      placeMapMarker(existingCoords.lat, existingCoords.lng);
+    } else if (leafletMarker) {
+      leafletMap.removeLayer(leafletMarker);
+      leafletMarker = null;
+    }
+    setTimeout(() => {
+      if (leafletMap) leafletMap.invalidateSize();
+    }, 180);
+  }
+}
+
+async function searchMapLocation() {
+  const q = $('map-search-input').value.trim();
+  if (!q) return;
+  const resultsEl = $('map-search-results');
+  resultsEl.innerHTML = '<div class="muted-text small">搜尋中…</div>';
+  resultsEl.classList.remove('hidden');
+
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&accept-language=zh-TW&limit=5`;
+    const res = await fetch(url);
+    const items = res.ok ? await res.json() : [];
+    resultsEl.innerHTML = '';
+
+    if (!Array.isArray(items) || items.length === 0) {
+      resultsEl.innerHTML = '<div class="muted-text small">找不到符合的地點，請換個關鍵字或直接在地圖上點選</div>';
+      return;
+    }
+
+    items.forEach((item, idx) => {
+      const lat = parseFloat(item.lat);
+      const lng = parseFloat(item.lon);
+      const shortName = item.name || (item.display_name || '').split(',')[0].trim();
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'map-search-item';
+      btn.textContent = item.display_name || shortName;
+      btn.addEventListener('click', () => {
+        if (leafletMap) {
+          leafletMap.setView([lat, lng], 15);
+          placeMapMarker(lat, lng);
+        }
+        $('map-picked-name').value = shortName;
+        resultsEl.classList.add('hidden');
+      });
+      resultsEl.appendChild(btn);
+
+      if (idx === 0 && leafletMap) {
+        leafletMap.setView([lat, lng], 14);
+        placeMapMarker(lat, lng);
+        $('map-picked-name').value = shortName;
+      }
+    });
+  } catch {
+    resultsEl.innerHTML = '<div class="muted-text small">搜尋失敗，請直接在地圖上點擊位置</div>';
+  }
+}
+
 // ==================== GEOLOCATION ====================
 function handleGeolocate() {
   if (!navigator.geolocation) {
@@ -1660,6 +1778,31 @@ function bindEvents() {
   $('btn-editor-delete').addEventListener('click', deleteCurrentEntry);
   $('btn-pick-mood').addEventListener('click', () => openChoicePicker('mood'));
   $('btn-pick-weather').addEventListener('click', () => openChoicePicker('weather'));
+  $('btn-map-pick').addEventListener('click', openMapPickerModal);
+  $('btn-map-search').addEventListener('click', searchMapLocation);
+  $('map-search-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      searchMapLocation();
+    }
+  });
+  $('btn-map-confirm').addEventListener('click', () => {
+    const name = $('map-picked-name').value.trim();
+    if (!name) {
+      showToast('請先在地圖上點選位置或輸入地名');
+      return;
+    }
+    $('editor-location').value = name;
+    if (state.editingEntry) {
+      state.editingEntry.location = name;
+      if (pickedMapCoords) {
+        state.editingEntry.locationCoords = { ...pickedMapCoords };
+      }
+    }
+    scheduleDraftSave();
+    closeModal('modal-map');
+    showToast(`已匯入地點：${name}`);
+  });
   $('btn-geolocate').addEventListener('click', handleGeolocate);
 
   $('btn-add-google-photo').addEventListener('click', handleGooglePhotosForEditor);

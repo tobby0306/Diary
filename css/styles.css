@@ -1708,6 +1708,60 @@ button, input, textarea {
   gap: 8px;
 }
 
+/* ==================== MAP PICKER MODAL ==================== */
+.map-sheet-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.map-search-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.map-search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.map-search-item {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 13px;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-canvas {
+  width: 100%;
+  height: 300px;
+  min-height: 240px;
+  flex: 1;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  z-index: 1;
+}
+
+.map-confirm-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.map-confirm-row .text-input {
+  flex: 1;
+}
+
 /* ==================== LIGHTBOX & TOAST ==================== */
 .lightbox {
   position: fixed;
