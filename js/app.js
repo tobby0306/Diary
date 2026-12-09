@@ -15,6 +15,7 @@ import {
   setManualClientId,
   getManualClientId,
   getSession,
+  hasRefreshToken,
   isSignedIn,
   signIn,
   signOut
@@ -214,11 +215,15 @@ async function renderSettingsModal() {
     const avatarHtml = session.user.picture
       ? `<img class="account-avatar" src="${escapeHtml(session.user.picture)}" alt="" />`
       : `<div class="account-avatar">👤</div>`;
+    const refreshBadge = hasRefreshToken()
+      ? '✅ 自動續期已啟用'
+      : '⚠️ 尚未取得自動續期（請點下方重新授權）';
     card.innerHTML = `
       ${avatarHtml}
       <div>
         <div class="account-info-name">${escapeHtml(session.user.name)}</div>
         <div class="account-info-sub">${escapeHtml(session.user.email)} · 已連線至 Google Drive <code>Diary</code></div>
+        <div class="account-info-sub">${refreshBadge}</div>
       </div>
     `;
     btnIn.textContent = '重新授權 / 切換帳號';

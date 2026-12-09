@@ -5,7 +5,7 @@
 //     YYYY-MM.json       (array of diary entries for that month)
 //     photos/            (uploaded / imported JPEG photos)
 
-import { ensureAccessToken, signOut } from './auth.js';
+import { ensureAccessToken, forceRefreshAccessToken, hasRefreshToken, signOut } from './auth.js';
 
 const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
@@ -28,13 +28,17 @@ export function clearDriveCache() {
   photoUrlCache.clear();
 }
 
-async function driveFetch(url, options = {}) {
+async function driveFetch(url, options = {}, retried = false) {
   const token = await ensureAccessToken();
   const headers = new Headers(options.headers || {});
   headers.set('Authorization', `Bearer ${token}`);
 
   const res = await fetch(url, { ...options, headers });
   if (res.status === 401) {
+    if (!retried && hasRefreshToken()) {
+      await forceRefreshAccessToken();
+      return await driveFetch(url, options, true);
+    }
     signOut();
     throw new Error('Google 登入已過期，請重新登入。');
   }

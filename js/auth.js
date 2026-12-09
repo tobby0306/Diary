@@ -171,12 +171,21 @@ async function refreshAccessTokenSilently() {
   return refreshPromise;
 }
 
+export async function forceRefreshAccessToken() {
+  if (!hasRefreshToken()) {
+    saveSession(null);
+    throw new Error('Google 登入已過期，請重新登入。');
+  }
+  return await refreshAccessTokenSilently();
+}
+
 async function signInWithCodeFlow(clientId) {
   return new Promise((resolve, reject) => {
     const codeClient = window.google.accounts.oauth2.initCodeClient({
       client_id: clientId,
       scope: GOOGLE_SCOPES,
       ux_mode: 'popup',
+      prompt: 'consent',
       callback: async (response) => {
         if (response.error || !response.code) {
           reject(new Error(`Google 登入失敗：${response.error_description || response.error || '未取得授權碼'}`));
